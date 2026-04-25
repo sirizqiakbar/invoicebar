@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Invoice Generator</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --accent: #2563eb;
+  --black: #1a1a1a;
+  --gray: #888;
+  --border: #e0e0e0;
+  --light: #f5f5f5;
+}
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: #f0f0ee;
+  min-height: 100vh;
+  color: var(--black);
+}
+.layout {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  min-height: 100vh;
+}
+
+/* SIDEBAR */
+.sidebar {
+  background: #fff;
+  border-right: 1px solid var(--border);
+  padding: 1.75rem 1.5rem 2rem;
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+}
+.sidebar-title { font-family: 'DM Serif Display', serif; font-size: 18px; margin-bottom: 0.2rem; }
+.sidebar-sub { font-size: 11px; color: var(--gray); padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); }
+.section-label { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: #bbb; margin: 1.25rem 0 0.65rem; font-weight: 600; }
+.field { margin-bottom: 0.7rem; }
+.field label { display: block; font-size: 11px; font-weight: 500; color: #555; margin-bottom: 3px; }
+.field input, .field textarea {
+  width: 100%; font-family: 'DM Sans', sans-serif; font-size: 12.5px;
+  padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px;
+  background: #fafafa; color: var(--black); transition: border 0.15s; outline: none;
+}
+.field input:focus, .field textarea:focus { border-color: var(--accent); background: #fff; }
+.field textarea { resize: vertical; min-height: 50px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.divider { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
+
+/* COLOR SWATCHES */
+.color-swatches { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 0.5rem; }
+.swatch {
+  width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
+  border: 2px solid transparent; transition: transform 0.15s, border-color 0.15s;
+}
+.swatch:hover { transform: scale(1.15); }
+.swatch.active { border-color: var(--black); }
+
+/* BUTTONS */
+.export-btns { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 7px; }
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 16px; border-radius: 7px; font-family: 'DM Sans', sans-serif;
+  font-size: 13px; font-weight: 500; cursor: pointer; border: none; transition: all 0.15s;
+}
+.btn-primary { background: var(--black); color: #fff; }
+.btn-primary:hover { background: #333; }
+.btn-accent { background: var(--accent); color: #fff; }
+.btn-accent:hover { filter: brightness(0.9); }
+.btn-secondary { background: #fff; color: var(--black); border: 1px solid var(--border); }
+.btn-secondary:hover { background: var(--light); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.spinner {
+  width: 13px; height: 13px; border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* PREVIEW */
+.preview-area { padding: 3rem 2rem; display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+.preview-label { font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; color: #bbb; margin-bottom: 1.5rem; align-self: flex-start; }
+
+/* INVOICE */
+#invoice-preview {
+  background: #fff; width: 680px; max-width: 100%;
+  border: 0.5px solid #d0d0d0; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 4px 40px rgba(0,0,0,0.08);
+}
+.inv-header { padding: 2rem 2.5rem 1.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+.inv-brand-name { font-family: 'DM Serif Display', serif; font-size: 22px; letter-spacing: -0.3px; color: var(--black); margin-bottom: 3px; }
+.inv-brand-descriptor { font-size: 11px; color: var(--gray); margin-bottom: 6px; }
+.inv-brand-contact { font-size: 11px; color: var(--gray); line-height: 1.8; }
+.contact-inline { display: block; }
+.contact-phone { display: block; }
+.inv-meta { text-align: right; }
+.inv-meta-label { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 1.2px; color: #bbb; text-transform: uppercase; margin-bottom: 2px; }
+.inv-number { font-family: 'DM Mono', monospace; font-size: 18px; font-weight: 500; color: var(--black); }
+.inv-date-small { font-size: 11px; color: #aaa; margin-top: 4px; }
+.inv-accent-rule { height: 3px; }
+.inv-body { padding: 1.75rem 2.5rem; }
+.inv-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 2rem; }
+.party-label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #bbb; margin-bottom: 6px; font-weight: 500; }
+.party-name { font-size: 14px; font-weight: 600; color: var(--black); margin-bottom: 2px; }
+.party-info { font-size: 12px; color: #666; line-height: 1.65; }
+.inv-dates { display: flex; gap: 2rem; margin-bottom: 1.75rem; }
+.date-label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #bbb; margin-bottom: 4px; }
+.date-value { font-size: 13px; font-weight: 500; color: var(--black); }
+.inv-table { width: 100%; border-collapse: collapse; margin-bottom: 1.5rem; }
+.inv-table thead tr { border-bottom: 1px solid var(--black); }
+.inv-table th { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: var(--black); font-weight: 600; padding: 0 0 10px; text-align: left; }
+.inv-table th.center, .inv-table td.center { text-align: center; }
+.inv-table th.right, .inv-table td.right { text-align: right; }
+.inv-table td { font-size: 13px; color: #333; padding: 14px 0 0; vertical-align: top; }
+.item-name { font-weight: 500; color: var(--black); margin-bottom: 3px; }
+.item-desc { font-size: 11.5px; color: var(--gray); line-height: 1.5; }
+.inv-summary { display: flex; justify-content: flex-end; margin-bottom: 2rem; }
+.summary-total { border-top: 1px solid var(--black); padding-top: 10px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 600; color: var(--black); min-width: 220px; }
+.inv-footer { border-top: 0.5px solid #e8e8e8; padding: 1.5rem 2.5rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: end; }
+.payment-label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #bbb; margin-bottom: 8px; }
+.payment-row { font-size: 12px; color: #444; margin-bottom: 2px; }
+.payment-row strong { color: var(--black); font-weight: 600; }
+.note-row { font-size: 11px; color: var(--gray); margin-top: 6px; font-style: italic; }
+.sig-area { text-align: right; }
+.sig-label { font-size: 10px; letter-spacing: 1px; text-transform: uppercase; color: #bbb; margin-bottom: 40px; display: block; }
+.sig-name { font-size: 13px; font-weight: 600; color: var(--black); }
+.sig-role { font-size: 11px; color: var(--gray); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; }
+  #invoice-preview { width: 100%; }
+  .preview-area { padding: 1.5rem 1rem; }
+}
+@media print {
+  body { background: #fff; }
+  .sidebar { display: none; }
+  .preview-area { padding: 0; }
+  .preview-label { display: none; }
+  #invoice-preview { box-shadow: none; border: none; border-radius: 0; width: 100%; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-title">Invoice Generator</div>
+    <div class="sidebar-sub">Fill in the fields — preview updates live.</div>
+
+    <div class="section-label">Brand Identity</div>
+    <div class="field"><label>Brand Name</label><input id="f-brand-name" value="Rizqi Akbar"/></div>
+    <div class="field"><label>Brand Descriptor</label><input id="f-brand-desc" value="SEO Specialist &amp; Content Strategist"/></div>
+    <div class="field"><label>Website</label><input id="f-web" value="rizqiakbar.com"/></div>
+    <div class="field"><label>Email</label><input id="f-email" value="mr.akbarqi@gmail.com"/></div>
+    <div class="field"><label>Phone</label><input id="f-phone" value="+62 838 6537 3999"/></div>
+
+    <hr class="divider"/>
+    <div class="section-label">Issuer (Legal)</div>
+    <div class="field"><label>Full Name</label><input id="f-fullname" value="Muhammad Rizqi Akbar"/></div>
+    <div class="row2">
+      <div class="field"><label>Info Label</label><input id="f-addinfo-label" placeholder="e.g. NIK, NPWP" value="NIK"/></div>
+      <div class="field"><label>Info Value</label><input id="f-addinfo-value" value="3309051501989002"/></div>
+    </div>
+
+    <hr class="divider"/>
+    <div class="section-label">Invoice Details</div>
+    <div class="row2">
+      <div class="field"><label>Invoice No.</label><input id="f-inv-no" value="INV-005"/></div>
+      <div class="field"><label>Invoice Date</label><input id="f-inv-date" type="date"/></div>
+    </div>
+    <div class="field"><label>Service Period</label><input id="f-period" value="19 March – 30 April 2026"/></div>
+
+    <hr class="divider"/>
+    <div class="section-label">Client</div>
+    <div class="field"><label>Client / Company Name</label><input id="f-client" value="PT Pengetahuan Tanpa Batas"/></div>
+
+    <hr class="divider"/>
+    <div class="section-label">Line Item</div>
+    <div class="field"><label>Service Name</label><input id="f-service" value="SEO Consultant Services"/></div>
+    <div class="field"><label>Description</label><textarea id="f-desc">SEO strategy, content planning &amp; implementation&#10;Duration: 1 month</textarea></div>
+    <div class="row2">
+      <div class="field"><label>Qty</label><input id="f-qty" type="number" value="1" min="1"/></div>
+      <div class="field"><label>Unit Price (IDR)</label><input id="f-price" type="number" value="6000000"/></div>
+    </div>
+
+    <hr class="divider"/>
+    <div class="section-label">Payment</div>
+    <div class="field"><label>Bank</label><input id="f-bank" value="BCA"/></div>
+    <div class="field"><label>Account Number</label><input id="f-acc-no" value="0321438406"/></div>
+    <div class="field"><label>Account Name</label><input id="f-acc-name" value="Muhammad Rizqi Akbar"/></div>
+
+    <hr class="divider"/>
+    <div class="section-label">Signature</div>
+    <div class="field"><label>Signatory Name</label><input id="f-sig-name" value="Rizqi Akbar"/></div>
+    <div class="field"><label>Signatory Role</label><input id="f-sig-role" value="SEO Specialist"/></div>
+
+    <hr class="divider"/>
+    <div class="section-label">Accent Color</div>
+    <div class="color-swatches" id="swatches"></div>
+
+    <div class="export-btns">
+      <button class="btn btn-primary" id="btn-pdf" onclick="exportPDF()">
+        <span id="pdf-spinner" class="spinner"></span>
+        <span id="pdf-label">⬇ Download PDF</span>
+      </button>
+      <button class="btn btn-accent" id="btn-png" onclick="exportPNG()">
+        <span id="png-spinner" class="spinner"></span>
+        <span id="png-label">⬇ Download PNG</span>
+      </button>
+      <button class="btn btn-secondary" onclick="window.print()">🖨 Print</button>
+    </div>
+  </aside>
+
+  <!-- PREVIEW -->
+  <main class="preview-area">
+    <div class="preview-label">Live Preview</div>
+    <div id="invoice-preview">
+      <div class="inv-header">
+        <div>
+          <div class="inv-brand-name" id="p-brand-name">Rizqi Akbar</div>
+          <div class="inv-brand-descriptor" id="p-brand-desc">SEO Specialist &amp; Content Strategist</div>
+          <div class="inv-brand-contact">
+            <span class="contact-inline" id="p-contact-inline">
+              <span id="p-email">mr.akbarqi@gmail.com</span><span id="p-sep"> &nbsp;·&nbsp; </span><span id="p-web">rizqiakbar.com</span>
+            </span>
+            <span class="contact-phone" id="p-phone">+62 838 6537 3999</span>
+          </div>
+        </div>
+        <div class="inv-meta">
+          <div class="inv-meta-label">Invoice</div>
+          <div class="inv-number" id="p-inv-no">INV-005</div>
+          <div class="inv-date-small" id="p-inv-date-small"></div>
+        </div>
+      </div>
+
+      <div class="inv-accent-rule" id="p-rule"></div>
+
+      <div class="inv-body">
+        <div class="inv-parties">
+          <div>
+            <div class="party-label">Billed to</div>
+            <div class="party-name" id="p-client">PT Pengetahuan Tanpa Batas</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="party-label">Issued by</div>
+            <div class="party-name" id="p-fullname">Muhammad Rizqi Akbar</div>
+            <div class="party-info"><span id="p-addinfo-label">NIK</span>: <span id="p-addinfo-value">3309051501989002</span></div>
+          </div>
+        </div>
+
+        <div class="inv-dates">
+          <div>
+            <div class="date-label">Invoice Date</div>
+            <div class="date-value" id="p-inv-date"></div>
+          </div>
+          <div>
+            <div class="date-label">Period</div>
+            <div class="date-value" id="p-period">19 March – 30 April 2026</div>
+          </div>
+        </div>
+
+        <table class="inv-table">
+          <thead>
+            <tr>
+              <th style="width:58%;">Description</th>
+              <th class="center" style="width:10%;">Qty</th>
+              <th class="right" style="width:32%;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <div class="item-name" id="p-service">SEO Consultant Services</div>
+                <div class="item-desc" id="p-desc">SEO strategy, content planning &amp; implementation<br>Duration: 1 month</div>
+              </td>
+              <td class="center" id="p-qty">1</td>
+              <td class="right" style="font-weight:600;" id="p-total">Rp 6.000.000</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="inv-summary">
+          <div class="summary-total"><span>Total</span><span id="p-grand-total">Rp 6.000.000</span></div>
+        </div>
+      </div>
+
+      <div class="inv-footer">
+        <div>
+          <div class="payment-label">Payment Method</div>
+          <div class="payment-row">Bank Transfer – <strong id="p-bank">BCA</strong></div>
+          <div class="payment-row">Account No: <strong id="p-acc-no">0321438406</strong></div>
+          <div class="payment-row">a.n. <strong id="p-acc-name">Muhammad Rizqi Akbar</strong></div>
+          <div class="note-row">Please transfer the exact amount stated above.</div>
+        </div>
+        <div class="sig-area">
+          <span class="sig-label">Signature</span>
+          <div class="sig-name" id="p-sig-name">Rizqi Akbar</div>
+          <div class="sig-role" id="p-sig-role">SEO Specialist</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// COLOR PRESETS
+const colors = [
+  { hex: '#2563eb', name: 'Blue' },
+  { hex: '#0f172a', name: 'Midnight' },
+  { hex: '#334155', name: 'Slate' },
+  { hex: '#15803d', name: 'Forest' },
+  { hex: '#b45309', name: 'Amber' },
+  { hex: '#ea580c', name: 'Orange' },
+  { hex: '#be123c', name: 'Crimson' },
+  { hex: '#7c3aed', name: 'Violet' },
+  { hex: '#0e7490', name: 'Teal' },
+];
+
+let currentAccent = '#2563eb';
+
+const swatchWrap = document.getElementById('swatches');
+colors.forEach(c => {
+  const s = document.createElement('div');
+  s.className = 'swatch' + (c.hex === currentAccent ? ' active' : '');
+  s.style.background = c.hex;
+  s.title = c.name;
+  s.onclick = () => {
+    currentAccent = c.hex;
+    document.querySelectorAll('.swatch').forEach(x => x.classList.remove('active'));
+    s.classList.add('active');
+    document.documentElement.style.setProperty('--accent', c.hex);
+    document.getElementById('p-rule').style.background = c.hex;
+    document.getElementById('btn-png').style.background = c.hex;
+  };
+  swatchWrap.appendChild(s);
+});
+
+// Set initial rule color
+document.getElementById('p-rule').style.background = currentAccent;
+
+// HELPERS
+function fmt(n) { return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+function parseDate(val) {
+  if (!val) return '';
+  const [y, m, d] = val.split('-');
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  return parseInt(d) + ' ' + months[parseInt(m)-1] + ' ' + y;
+}
+function nl2br(str) { return str.replace(/\n/g, '<br>'); }
+
+// DEFAULT DATE
+document.getElementById('f-inv-date').value = new Date().toISOString().split('T')[0];
+
+// BINDINGS
+const bindings = [
+  ['f-brand-name','p-brand-name','text'],
+  ['f-brand-desc','p-brand-desc','text'],
+  ['f-email','p-email','text'],
+  ['f-web','p-web','text'],
+  ['f-phone','p-phone','text'],
+  ['f-fullname','p-fullname','text'],
+  ['f-addinfo-label','p-addinfo-label','text'],
+  ['f-addinfo-value','p-addinfo-value','text'],
+  ['f-inv-no','p-inv-no','text'],
+  ['f-period','p-period','text'],
+  ['f-client','p-client','text'],
+  ['f-service','p-service','text'],
+  ['f-desc','p-desc','html'],
+  ['f-qty','p-qty','text'],
+  ['f-bank','p-bank','text'],
+  ['f-acc-no','p-acc-no','text'],
+  ['f-acc-name','p-acc-name','text'],
+  ['f-sig-name','p-sig-name','text'],
+  ['f-sig-role','p-sig-role','text'],
+];
+
+function syncAll() {
+  bindings.forEach(([fid, pid, type]) => {
+    const f = document.getElementById(fid);
+    const p = document.getElementById(pid);
+    if (!f || !p) return;
+    if (type === 'html') p.innerHTML = nl2br(f.value);
+    else p.textContent = f.value;
+  });
+
+  const dateStr = parseDate(document.getElementById('f-inv-date').value);
+  document.getElementById('p-inv-date').textContent = dateStr;
+  document.getElementById('p-inv-date-small').textContent = dateStr;
+
+  // separator: hide if either field empty
+  const email = document.getElementById('f-email').value.trim();
+  const web = document.getElementById('f-web').value.trim();
+  document.getElementById('p-sep').style.display = (email && web) ? '' : 'none';
+
+  const qty = Number(document.getElementById('f-qty').value) || 1;
+  const price = Number(document.getElementById('f-price').value) || 0;
+  const total = qty * price;
+  document.getElementById('p-total').textContent = fmt(total);
+  document.getElementById('p-grand-total').textContent = fmt(total);
+}
+
+document.querySelectorAll('.sidebar input, .sidebar textarea').forEach(el => {
+  el.addEventListener('input', syncAll);
+});
+syncAll();
+
+// EXPORT PDF
+async function exportPDF() {
+  const btn = document.getElementById('btn-pdf');
+  const spinner = document.getElementById('pdf-spinner');
+  const label = document.getElementById('pdf-label');
+  btn.disabled = true; spinner.style.display = 'block'; label.textContent = 'Generating...';
+  try {
+    const { jsPDF } = window.jspdf;
+    const el = document.getElementById('invoice-preview');
+    const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'px', format: 'a4' });
+    const pw = pdf.internal.pageSize.getWidth();
+    const ph = pdf.internal.pageSize.getHeight();
+    const imgW = pw;
+    const imgH = imgW / (canvas.width / canvas.height);
+    pdf.addImage(imgData, 'PNG', 0, Math.max(0, (ph - imgH) / 2), imgW, imgH);
+    pdf.save((document.getElementById('f-inv-no').value || 'invoice') + '.pdf');
+  } catch(e) { alert('Export failed: ' + e.message); }
+  btn.disabled = false; spinner.style.display = 'none'; label.textContent = '⬇ Download PDF';
+}
+
+// EXPORT PNG
+async function exportPNG() {
+  const btn = document.getElementById('btn-png');
+  const spinner = document.getElementById('png-spinner');
+  const label = document.getElementById('png-label');
+  btn.disabled = true; spinner.style.display = 'block'; label.textContent = 'Generating...';
+  try {
+    const el = document.getElementById('invoice-preview');
+    const canvas = await html2canvas(el, { scale: 3, useCORS: true, backgroundColor: '#ffffff' });
+    const link = document.createElement('a');
+    link.download = (document.getElementById('f-inv-no').value || 'invoice') + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch(e) { alert('Export failed: ' + e.message); }
+  btn.disabled = false; spinner.style.display = 'none'; label.textContent = '⬇ Download PNG';
+}
+</script>
+</body>
+</html>
